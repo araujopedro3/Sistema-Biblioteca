@@ -1,61 +1,51 @@
 package br.com.sistemabiblioteca.domain;
 
-import java.util.ArrayList;
+import br.com.sistemabiblioteca.repository.EmprestimoRepository;
+import br.com.sistemabiblioteca.repository.MaterialRepository;
+import br.com.sistemabiblioteca.repository.UsuarioRepository;
+
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 
 public class Biblioteca {
 
-    private final List<Usuario> usuarios = new ArrayList<>();
-    private final List<MaterialAcervo> materiais = new ArrayList<>();
-    private final List<Emprestimo> emprestimos = new ArrayList<>();
+    private final UsuarioRepository usuarios = new UsuarioRepository();
+    private final MaterialRepository materiais = new MaterialRepository();
+    private final EmprestimoRepository emprestimos = new EmprestimoRepository();
 
-    public void cadastrarUsuario(Usuario usuario) {
-        if (usuario == null) {
-            throw new IllegalArgumentException("Usuário inválido.");
-        }
+    // ===== USUÁRIOS =====
 
-        validarDadosUsuario(
-                usuario.getNome(),
-                usuario.getIdade(),
-                usuario.getCpf(),
-                usuario.getEmail()
-        );
+    public Usuario cadastrarUsuario(
+            String nome,
+            int idade,
+            String cpf,
+            String email,
+            TipoUsuario tipo
+    ) {
+        // Valida antes de criar, para não gastar um ID com cadastro inválido.
+        validarDadosUsuario(nome, idade, cpf, email);
 
-        boolean cpfJaCadastrado = usuarios.stream()
-                .anyMatch(u -> normalizarCpf(u.getCpf())
-                        .equals(normalizarCpf(usuario.getCpf())));
-
-        if (cpfJaCadastrado) {
+        if (usuarios.buscarPorCpf(cpf) != null) {
             throw new IllegalArgumentException("Este CPF já está cadastrado.");
         }
 
-        usuarios.add(usuario);
+        Usuario usuario = new Usuario(
+                nome.trim(), idade, cpf.trim(), email.trim(), tipo
+        );
+        usuarios.salvar(usuario);
+
+        return usuario;
     }
 
     public List<Usuario> listarUsuarios() {
-        return List.copyOf(usuarios);
+        return usuarios.listar();
     }
 
     public Usuario buscarUsuarioPorId(String id) {
-        for (Usuario usuario : usuarios) {
-            if (usuario.getId().equalsIgnoreCase(id)) {
-                return usuario;
-            }
-        }
-        return null;
+        return usuarios.buscar(id);
     }
 
     public Usuario buscarUsuarioPorCpf(String cpf) {
-        String cpfProcurado = normalizarCpf(cpf);
-
-        for (Usuario usuario : usuarios) {
-            if (normalizarCpf(usuario.getCpf()).equals(cpfProcurado)) {
-                return usuario;
-            }
-        }
-        return null;
+        return usuarios.buscarPorCpf(cpf);
     }
 
     public void atualizarUsuario(
@@ -66,192 +56,153 @@ public class Biblioteca {
             String email,
             TipoUsuario tipo
     ) {
-        Usuario usuario = buscarUsuarioPorId(id);
+        Usuario usuario = usuarios.buscarObrigatorio(id);
 
-        if (usuario == null) {
-            throw new IllegalArgumentException("Usuário não encontrado.");
+        if (!usuario.isAtivo()) {
+            throw new IllegalStateException("Este usuário está inativo.");
         }
 
         validarDadosUsuario(nome, idade, cpf, email);
 
-        String cpfNormalizado = normalizarCpf(cpf);
+        Usuario donoDoCpf = usuarios.buscarPorCpf(cpf);
 
-        boolean cpfDuplicado = usuarios.stream()
-                .anyMatch(outro -> !outro.getId().equalsIgnoreCase(id)
-                        && normalizarCpf(outro.getCpf()).equals(cpfNormalizado));
-
-        if (cpfDuplicado) {
+        if (donoDoCpf != null && donoDoCpf != usuario) {
             throw new IllegalArgumentException(
                     "Outro usuário já está cadastrado com esse CPF."
             );
         }
 
+        usuario.setTipo(tipo);
         usuario.setNome(nome.trim());
         usuario.setIdade(idade);
         usuario.setCpf(cpf.trim());
         usuario.setEmail(email.trim());
-        usuario.setTipo(tipo);
+        usuarios.atualizar(usuario.getId(), usuario);
     }
 
     public void desativarUsuario(String id) {
-        Usuario usuario = buscarUsuarioPorId(id);
+        Usuario usuario = usuarios.buscarObrigatorio(id);
 
-        if (usuario == null) {
-            throw new IllegalArgumentException("Usuário não encontrado.");
-        }
-
-        boolean temEmprestimoAtivo = emprestimos.stream()
-                .anyMatch(e -> e.getUsuario().getId().equalsIgnoreCase(id)
-                        && e.isAtivo());
-
-        if (temEmprestimoAtivo) {
+        if (emprestimos.usuarioTemEmprestimoAtivo(usuario.getId())) {
             throw new IllegalStateException(
                     "Não é possível desativar usuário com empréstimo ativo."
             );
         }
 
-        usuario.desativar();
+        usuarios.excluir(id);
     }
+
+    // ===== MATERIAIS =====
 
     public void cadastrarMaterial(MaterialAcervo material) {
         if (material == null) {
             throw new IllegalArgumentException("Material inválido.");
         }
 
-        validarTexto(material.getTitulo(), "O título é obrigatório.");
-        validarTexto(material.getCodigo(), "O código é obrigatório.");
-        validarTexto(material.getDetalhes(), "Os detalhes são obrigatórios.");
-
-        if (buscarMaterialPorCodigo(material.getCodigo()) != null) {
+        if (materiais.buscar(material.getCodigo()) != null) {
             throw new IllegalArgumentException(
                     "Já existe material cadastrado com esse código."
             );
         }
 
-        materiais.add(material);
+        materiais.salvar(material);
     }
 
     public List<MaterialAcervo> listarMateriais() {
-        return List.copyOf(materiais);
+        return materiais.listar();
     }
 
     public MaterialAcervo buscarMaterialPorCodigo(String codigo) {
-        for (MaterialAcervo material : materiais) {
-            if (material.getCodigo().equalsIgnoreCase(codigo)) {
-                return material;
-            }
-        }
-        return null;
+        return materiais.buscar(codigo);
     }
 
     public List<MaterialAcervo> buscarMateriaisPorTitulo(String titulo) {
-        String busca = titulo.toLowerCase(Locale.ROOT);
-        List<MaterialAcervo> encontrados = new ArrayList<>();
-
-        for (MaterialAcervo material : materiais) {
-            if (material.getTitulo().toLowerCase(Locale.ROOT).contains(busca)) {
-                encontrados.add(material);
-            }
+        if (titulo == null || titulo.isBlank()) {
+            throw new IllegalArgumentException("Informe um título para a busca.");
         }
-
-        return List.copyOf(encontrados);
+        return materiais.buscarPorTitulo(titulo);
     }
 
-    public void atualizarMaterial(
-            String codigo,
-            String novoTitulo,
-            String novosDetalhes
+    public void atualizarLivro(Livro livro, String titulo, String autor) {
+        livro.atualizar(titulo, autor);
+        materiais.atualizar(livro.getCodigo(), livro);
+    }
+
+    public void atualizarRevista(
+            Revista revista,
+            String titulo,
+            String editora,
+            String edicao
     ) {
-        MaterialAcervo material = buscarMaterialPorCodigo(codigo);
+        revista.atualizar(titulo, editora, edicao);
+        materiais.atualizar(revista.getCodigo(), revista);
+    }
 
-        if (material == null) {
-            throw new IllegalArgumentException("Material não encontrado.");
-        }
-
-        validarTexto(novoTitulo, "O título é obrigatório.");
-        validarTexto(novosDetalhes, "Os detalhes são obrigatórios.");
-
-        material.atualizarDados(novoTitulo.trim(), novosDetalhes.trim());
+    public void atualizarMidiaDigital(
+            MidiaDigital midia,
+            String titulo,
+            String formato,
+            String endereco
+    ) {
+        midia.atualizar(titulo, formato, endereco);
+        materiais.atualizar(midia.getCodigo(), midia);
     }
 
     public void desativarMaterial(String codigo) {
-        MaterialAcervo material = buscarMaterialPorCodigo(codigo);
-
-        if (material == null) {
-            throw new IllegalArgumentException("Material não encontrado.");
-        }
-
-        boolean temEmprestimoAtivo = emprestimos.stream()
-                .anyMatch(e -> e.getMaterial().getCodigo().equalsIgnoreCase(codigo)
-                        && e.isAtivo());
-
-        if (temEmprestimoAtivo) {
-            throw new IllegalStateException(
-                    "Não é possível desativar material emprestado."
-            );
-        }
-
-        material.desativar();
+        materiais.excluir(codigo);
     }
 
+    // ===== EMPRÉSTIMOS =====
+
     public Emprestimo realizarEmprestimo(String idUsuario, String codigoMaterial) {
-        Usuario usuario = buscarUsuarioPorId(idUsuario);
-        MaterialAcervo material = buscarMaterialPorCodigo(codigoMaterial);
+        Usuario usuario = usuarios.buscarObrigatorio(idUsuario);
+        MaterialAcervo material = materiais.buscarObrigatorio(codigoMaterial);
 
-        if (usuario == null || !usuario.isAtivo()) {
-            throw new IllegalArgumentException(
-                    "Usuário não encontrado ou inativo."
-            );
-        }
-
-        if (material == null || !material.isAtivo()) {
-            throw new IllegalArgumentException(
-                    "Material não encontrado ou inativo."
-            );
-        }
-
-        if (!material.isDisponivel()) {
-            throw new IllegalStateException("Material indisponível.");
-        }
-
+        // As regras do empréstimo são verificadas pela própria classe Emprestimo.
         Emprestimo emprestimo = new Emprestimo(usuario, material);
-        emprestimos.add(emprestimo);
-        material.marcarDisponivel(false);
+        emprestimos.salvar(emprestimo);
 
         return emprestimo;
     }
 
     public List<Emprestimo> listarEmprestimos() {
-        return List.copyOf(emprestimos);
+        return emprestimos.listar();
     }
 
     public Emprestimo buscarEmprestimoPorId(String id) {
-        for (Emprestimo emprestimo : emprestimos) {
-            if (emprestimo.getId().equalsIgnoreCase(id)) {
-                return emprestimo;
-            }
-        }
-        return null;
+        return emprestimos.buscar(id);
     }
 
-    public Emprestimo devolverEmprestimo(String idEmprestimo) {
-        Emprestimo emprestimo = buscarEmprestimoPorId(idEmprestimo);
-
-        if (emprestimo == null) {
-            throw new IllegalArgumentException("Empréstimo não encontrado.");
-        }
-
-        emprestimo.devolver();
+    public Emprestimo renovarEmprestimo(String id) {
+        Emprestimo emprestimo = emprestimos.buscarObrigatorio(id);
+        emprestimo.renovar();
+        emprestimos.atualizar(id, emprestimo);
         return emprestimo;
     }
 
+    public Emprestimo devolverEmprestimo(String id) {
+        Emprestimo emprestimo = emprestimos.buscarObrigatorio(id);
+        emprestimo.devolver();
+        emprestimos.atualizar(id, emprestimo);
+        return emprestimo;
+    }
+
+    public void cancelarEmprestimo(String id) {
+        emprestimos.excluir(id);
+    }
+
+    // ===== VALIDAÇÕES =====
+
+    // Pessoa é uma classe anêmica: suas regras ficam aqui.
     private void validarDadosUsuario(
             String nome,
             int idade,
             String cpf,
             String email
     ) {
-        validarTexto(nome, "O nome é obrigatório.");
+        if (nome == null || nome.isBlank()) {
+            throw new IllegalArgumentException("O nome é obrigatório.");
+        }
 
         if (idade <= 0) {
             throw new IllegalArgumentException(
@@ -259,28 +210,15 @@ public class Biblioteca {
             );
         }
 
-        if (!normalizarCpf(cpf).matches("\\d{11}")) {
+        if (cpf == null || !cpf.replaceAll("[^0-9]", "").matches("\\d{11}")) {
             throw new IllegalArgumentException(
                     "O CPF deve conter 11 dígitos."
             );
         }
 
         if (email == null
-                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                || !email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
             throw new IllegalArgumentException("E-mail inválido.");
-        }
-    }
-
-    private String normalizarCpf(String cpf) {
-        if (cpf == null) {
-            return "";
-        }
-        return cpf.replaceAll("[^0-9]", "");
-    }
-
-    private void validarTexto(String valor, String mensagem) {
-        if (valor == null || valor.isBlank()) {
-            throw new IllegalArgumentException(mensagem);
         }
     }
 }

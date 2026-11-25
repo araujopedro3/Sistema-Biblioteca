@@ -46,15 +46,20 @@ public class Usuario extends Pessoa {
         return ativo;
     }
 
-    void desativar() {
-        ativo = false;
+    public void desativar() {
+        if (!ativo) {
+            throw new IllegalStateException("Este usuário está inativo.");
+        }
+        this.ativo = false;
     }
 
     @Override
     public String toString() {
         return id + " | " + getNome()
                 + " | " + tipo
+                + " | Idade: " + getIdade()
                 + " | CPF: " + getCpf()
+                + " | E-mail: " + getEmail()
                 + " | " + (ativo ? "Ativo" : "Inativo");
     }
 }

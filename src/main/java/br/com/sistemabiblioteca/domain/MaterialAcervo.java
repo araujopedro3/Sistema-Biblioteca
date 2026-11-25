@@ -4,14 +4,12 @@ public abstract class MaterialAcervo {
 
     private final String codigo;
     private String titulo;
-    private String detalhes;
     private boolean disponivel;
     private boolean ativo;
 
-    protected MaterialAcervo(String codigo, String titulo, String detalhes) {
-        this.codigo = codigo;
-        this.titulo = titulo;
-        this.detalhes = detalhes;
+    protected MaterialAcervo(String codigo, String titulo) {
+        this.codigo = validarTexto(codigo, "O código é obrigatório.");
+        this.titulo = validarTexto(titulo, "O título é obrigatório.");
         this.disponivel = true;
         this.ativo = true;
     }
@@ -24,10 +22,6 @@ public abstract class MaterialAcervo {
         return titulo;
     }
 
-    public String getDetalhes() {
-        return detalhes;
-    }
-
     public boolean isDisponivel() {
         return ativo && disponivel;
     }
@@ -38,26 +32,64 @@ public abstract class MaterialAcervo {
 
     public abstract String getTipo();
 
-    void atualizarDados(String titulo, String detalhes) {
-        this.titulo = titulo;
-        this.detalhes = detalhes;
-    }
+    public abstract String getDetalhes();
 
-    void marcarDisponivel(boolean disponivel) {
-        this.disponivel = disponivel;
-    }
+    public void desativar() {
+        validarAtivo();
 
-    void desativar() {
+        if (!disponivel) {
+            throw new IllegalStateException(
+                    "Não é possível desativar material emprestado."
+            );
+        }
+
         this.ativo = false;
+    }
+
+    // Visíveis apenas no pacote: somente Emprestimo altera a disponibilidade.
+    void emprestar() {
+        validarAtivo();
+
+        if (!disponivel) {
+            throw new IllegalStateException("Material indisponível.");
+        }
+
         this.disponivel = false;
+    }
+
+    void devolver() {
+        this.disponivel = true;
+    }
+
+    protected void alterarTitulo(String titulo) {
+        this.titulo = titulo;
+    }
+
+    protected void validarAtivo() {
+        if (!ativo) {
+            throw new IllegalStateException("Este material está inativo.");
+        }
+    }
+
+    protected static String validarTexto(String valor, String mensagem) {
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalArgumentException(mensagem);
+        }
+        return valor.trim();
+    }
+
+    private String getSituacao() {
+        if (!ativo) {
+            return "Inativo";
+        }
+        return disponivel ? "Disponível" : "Emprestado";
     }
 
     @Override
     public String toString() {
         return getTipo() + " | Código: " + codigo
                 + " | Título: " + titulo
-                + " | Detalhes: " + detalhes
-                + " | " + (isDisponivel() ? "Disponível" : "Indisponível")
-                + " | " + (ativo ? "Ativo" : "Inativo");
+                + " | " + getDetalhes()
+                + " | " + getSituacao();
     }
 }
