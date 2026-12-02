@@ -6,7 +6,7 @@ Sistema de console, em Java com Maven, para gerenciar o acervo de uma biblioteca
 (livros, revistas e mídias digitais), seus usuários (alunos, professores e
 comunidade) e os empréstimos, devoluções e multas por atraso.
 
-**Integrantes:** _preencher_
+**Integrante:** Pedro Araújo
 
 ## Como executar
 
